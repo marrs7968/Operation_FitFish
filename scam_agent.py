@@ -20,52 +20,76 @@ def investigate_domain(domain):
 
 # --- THE AGENT (Building on your agent_test.py) ---
 class SecurityAgent:
-    def __init__(self, model_path):
-        self.llm = Llama(model_path=model_path, n_gpu_layers=-1, n_ctx=2048, verbose=False)
+    def __init__(self):
+        print("[*] Downloading/Loading model from HuggingFace...")
+        self.llm = Llama.from_pretrained(
+            repo_id="bartowski/Llama-3.2-3B-Instruct-GGUF",
+            filename="Llama-3.2-3B-Instruct-IQ3_M.gguf",
+            n_ctx=2048,
+            n_gpu_layers=-1, # Uses GPU if available
+            verbose=False
+        )
+        
         self.system_prompt = """
-        You are a Security Threat Analyst. Your job is to extract URLs from scam messages and decide if you need to use the 'investigate_domain' tool.
-        If you find a URL, return a JSON object with the tool name and the domain.
+        You are a Consumer Protection Analyst specializing in the Online Fitness Industry (2025-2026 era).
+        Your task is to identify 'Grift Indicators' in marketing text. 
+
+        RED FLAGS TO LOOK FOR:
+        1. 'Miracle' Claims: Promises of losing >2lbs/week or 'permanent' fat loss without lifestyle changes.
+        2. GLP-1 Exploitation: Deceptive mentions of 'Ozempic-like results' or 'secret metabolic hacks'.
+        3. Social Manipulation: Phrasing like 'Limited spots left!', 'Snatched by New Year!', or 'DM me for the secret'.
+        4. Scientific Obfuscation: Claims of 'breaking science' that no one else knows or 'hormone balancing' to burn fat.
+        5. Verification Gaps: Promising specific body types (e.g., 'Look like me') while implying it's easy/natural.
+        6. Testosterone Manipulation: Claims of 'boosting testosterone' or 'hormone balancing' to burn fat.
+        7. Spot-reducing Claims: 'Spot reduction' or 'targeted fat loss' without comprehensive programs.
+        8. Overemphasis on Body parts: 'Get abs in 30 days', 'Flatten your belly', 'Juicy booty in 3 weeks!' etc.
+
+        OUTPUT: Return a JSON indicating 'grift_probability' (0.0 to 1.0) and a list of specific 'red_flags_found'.
         """
 
-    def analyze_message(self, scam_text):
-        # Using your JSON schema logic from llama_test.py
-        output = self.llm.create_chat_completion(
+    def triage_message(self, text):
+        # Using the JSON schema logic you mastered earlier
+        response = self.llm.create_chat_completion(
             messages=[
                 {"role": "system", "content": self.system_prompt},
-                {"role": "user", "content": f"Analyze this message: {scam_text}"}
+                {"role": "user", "content": f"Analyze this: {text}"}
             ],
             response_format={
                 "type": "json_object",
                 "schema": {
                     "type": "object",
                     "properties": {
-                        "has_url": {"type": "boolean"},
+                        "is_threat": {"type": "boolean"},
                         "domain": {"type": "string"},
-                        "reasoning": {"type": "string"}
+                        "analysis_notes": {"type": "string"}
                     },
-                    "required": ["has_url", "domain", "reasoning"]
+                    "required": ["is_threat", "domain", "analysis_notes"]
                 }
             }
         )
+
+        ai_output = json.loads(response['choices'][0]['message']['content'])
         
-        # 1. Parse the AI's "Thought"
-        analysis = json.loads(output['choices'][0]['message']['content'])
-        
-        if analysis['has_url']:
-            print(f"[*] Agent found a threat: {analysis['domain']}")
-            # 2. Execute the "Tool" (The Hand)
-            tool_result = investigate_domain(analysis['domain'])
+        if ai_output['is_threat'] and ai_output['domain'] != "none":
+            print(f"[*] AI flagged domain: {ai_output['domain']}")
+            # Execute the tool
+            tech_data = investigate_domain(ai_output['domain'])
             return {
-                "ai_analysis": analysis,
-                "technical_data": tool_result
+                "summary": ai_output['analysis_notes'],
+                "evidence": tech_data
             }
-        return {"error": "No URL found"}
+        else:
+            return {"status": "No immediate threat detected by AI."}
 
-# --- RUNNING THE TEST ---
-MODEL_PATH = "D:/mystuff/personal/coding/Llama-3.2-3B-Instruct-F16.gguf"
-analyst = SecurityAgent(MODEL_PATH)
-
-scam_msg = "Hey! You look great but could be better. Check out my elite coaching at fast-shred-now.xyz for a 90% discount!"
-report = analyst.analyze_message(scam_msg)
-
-print(json.dumps(report, indent=4))
+# --- EXECUTION ---
+if __name__ == "__main__":
+    analyst = SecurityAgent()
+    
+    # Example: A typical "fitness scam" message targeting insecurities
+    scam_input = "Wanna burn lower belly fat fast? Click the link in my bio or comment 'FASTFAST' for a DM from me!"
+    
+    print("\n[!] Analyzing Message...")
+    final_report = analyst.triage_message(scam_input)
+    
+    print("\n=== THREAT INTELLIGENCE REPORT ===")
+    print(json.dumps(final_report, indent=4))
