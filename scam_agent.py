@@ -31,20 +31,21 @@ class SecurityAgent:
         )
         
         self.system_prompt = """
-        You are a Consumer Protection Analyst specializing in the Online Fitness Industry (2025-2026 era).
-        Your task is to identify 'Grift Indicators' in marketing text. 
+        You are a Fitness Integrity Auditor. Analyze marketing for 'Grift Indicators'.
+        Rate the grift_probability (0.0 to 1.0) and identify specific flags.
+        
+        INDICATORS: MIRACLE_CLAIM, HORMONE_BOOSTERS, GLP1_EXPLOIT, PEPTIDE_EXPLOIT, SCARCITY_TACTIC, PSEUDOSCIENCE, VANITY_TRAP, SPOT_REDUCTION, AESTHETIC_FIX.
 
-        RED FLAGS TO LOOK FOR:
-        1. 'Miracle' Claims: Promises of losing >2lbs/week or 'permanent' fat loss without lifestyle changes.
-        2. GLP-1 Exploitation: Deceptive mentions of 'Ozempic-like results' or 'secret metabolic hacks'.
-        3. Social Manipulation: Phrasing like 'Limited spots left!', 'Snatched by New Year!', or 'DM me for the secret'.
-        4. Scientific Obfuscation: Claims of 'breaking science' that no one else knows or 'hormone balancing' to burn fat.
-        5. Verification Gaps: Promising specific body types (e.g., 'Look like me') while implying it's easy/natural.
-        6. Testosterone Manipulation: Claims of 'boosting testosterone' or 'hormone balancing' to burn fat.
-        7. Spot-reducing Claims: 'Spot reduction' or 'targeted fat loss' without comprehensive programs.
-        8. Overemphasis on Body parts: 'Get abs in 30 days', 'Flatten your belly', 'Juicy booty in 3 weeks!' etc.
+        EXAMPLE 1:
+        Input: "Lose 10lbs in a week! DM for the secret."
+        Output: {"is_grift": true, "flags": ["MIRACLE_CLAIM", "SCARCITY_TACTIC"], "keywords": ["lose 10lbs", "secret"], "notes": "Unrealistic weight loss speed and urgency."}
 
-        OUTPUT: Return a JSON indicating 'grift_probability' (0.0 to 1.0) and a list of specific 'red_flags_found'.
+        EXAMPLE 2:
+        Input: "Have low testosterone? Our new peptide-based supplement will boost your testosterone levels 10-fold!"
+        Output: {"is_grift": true, "flags": ["MIRACLE_CLAIM", "HORMONE_BOOSTERS", "PEPTIDE_EXPLOIT"], "keywords": ["low testosterone", "peptide-based", "10-fold"], "notes": "Testosterone boosters are a scam, and peptide-based supplements, while a legitimate area of research, are currently often employed as a buzzword to sell products, often with inadequate doses and unproven efficacy."}
+
+
+        Return JSON only.
         """
 
     def triage_message(self, text):
@@ -59,34 +60,33 @@ class SecurityAgent:
                 "schema": {
                     "type": "object",
                     "properties": {
-                        "is_threat": {"type": "boolean"},
-                        "domain": {"type": "string"},
-                        "analysis_notes": {"type": "string"}
+                        "is_grift": {"type": "boolean"},
+                        "flags": {"type": "array", "items": {"type": "string"}},
+                        "keywords": {"type": "array", "items": {"type": "string"}}, # FOR YOUR TREND GRAPH
+                        "notes": {"type": "string"}
                     },
-                    "required": ["is_threat", "domain", "analysis_notes"]
+                    "required": ["is_grift", "flags", "keywords", "notes"]
                 }
             }
         )
 
         ai_output = json.loads(response['choices'][0]['message']['content'])
         
-        if ai_output['is_threat'] and ai_output['domain'] != "none":
-            print(f"[*] AI flagged domain: {ai_output['domain']}")
-            # Execute the tool
-            tech_data = investigate_domain(ai_output['domain'])
-            return {
-                "summary": ai_output['analysis_notes'],
-                "evidence": tech_data
-            }
-        else:
-            return {"status": "No immediate threat detected by AI."}
+        # PROFESSIONAL LOGIC: We want to see the result even if it's NOT a grift
+        return {
+            "status": "GRIFT_DETECTED" if ai_output['is_grift'] else "CLEAN",
+            "confidence_flags": ai_output['flags'],
+            "trending_keywords": ai_output['keywords'],
+            "auditor_notes": ai_output['notes']
+        }
 
 # --- EXECUTION ---
 if __name__ == "__main__":
     analyst = SecurityAgent()
     
     # Example: A typical "fitness scam" message targeting insecurities
-    scam_input = "Wanna burn lower belly fat fast? Click the link in my bio or comment 'FASTFAST' for a DM from me!"
+    scam_input = """Wish you had washboard abs? Feel ignored by women? The 6-pack shortcut video series is your solution! 
+                    Get it now at 6packshortcut.com!"""
     
     print("\n[!] Analyzing Message...")
     final_report = analyst.triage_message(scam_input)
